@@ -5,11 +5,13 @@
 `nano-h264` is a zero-dependency Rust + CUDA H.264 encoder for robotics on
 **NVIDIA Jetson Orin Nano** and other GPUs without a hardware `NVENC` block.
 
+[Watch the nano-h264 demo video](https://github.com/user-attachments/assets/17fe81d4-8081-4401-bdcd-06533f73b3c6)
+
 On an Orin Nano, **a single 720p @ 30 fps software stream can burn over 50% of
 a CPU core** (`58.6%` on `libvpx`, `31.8%` on `libx264 ultrafast`, and up to
 `97%` at 1080p) — starving real-time control, SLAM, and perception on a 6-core
-SoC. `nano-h264` cuts encoder CPU by **23×–45× vs `libx264 ultrafast`** and
-**53×–77× vs `libvpx` VP8** (dropping 720p @ 30 fps to **`0.89%` of one core**,
+SoC. `nano-h264` cuts encoder CPU by **24×–45× vs `libx264 ultrafast`** and
+**54×–78× vs `libvpx` VP8** (dropping 720p @ 30 fps to **`0.89%` of one core**,
 and 1080p @ 30 fps to `1.57%` / `0.52 ms` CPU) by stripping out heavy visual
 H.264 features real-time streams rarely need (no B-frames, CABAC, fractional-pel
 RDO, or in-loop deblocking), optionally driving motion search with the robot's
@@ -35,6 +37,8 @@ DXVA, and MediaCodec** — with zero custom client code and zero reorder latency
   `nano-h264` CUDA brought total encoder CPU reduction to **130×**).
 
 ## Performance (Jetson Orin Nano, 25W Mode)
+
+![Video encoding CPU cost on NVIDIA Jetson Orin Nano comparing libvpx VP8, libx264, and nano-h264](https://github.com/user-attachments/assets/7c243374-48ef-403f-a207-24a71ab3f248)
 
 Measured on Jetson Orin Nano (`1.344 GHz` ARM Cortex-A78AE CPU, `918 MHz` Ampere
 `sm_87` iGPU, `25W` power mode) on identical `150`-tick synthetic
@@ -279,7 +283,7 @@ fn main() -> Result<(), Error> {
   coding — intentionally scoped to the universal low-latency subset supported by
   hardware WebRTC/WebCodecs decoders.
 - **CPU & latency first:** Trades peak compression efficiency (no sub-pixel RDO
-  or in-loop deblocking) to achieve `23×–77×` CPU reduction and sub-4 ms
+  or in-loop deblocking) to achieve `24×–78×` CPU reduction and sub-4 ms
   encode latency.
 - **CUDA architecture floor:** `--features cuda` targets Turing `sm_75+` GPUs
   (Jetson Orin, RTX 20/30/40/50, A100/H100) with CUDA Toolkit `11.8+` for the
