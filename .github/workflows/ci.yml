@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings -D clippy::incompatible-msrv
+      - run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo package
+
+  test:
+    name: Test (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-24.04
+            ffmpeg: true
+          - label: linux-aarch64
+            os: ubuntu-24.04-arm
+            ffmpeg: true
+          - label: macos-aarch64
+            os: macos-latest
+            ffmpeg: false
+          - label: windows-x86_64
+            os: windows-latest
+            ffmpeg: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install FFmpeg
+        if: matrix.ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Run tests
+        env:
+          NANO_H264_REQUIRE_FFMPEG: ${{ matrix.ffmpeg && '1' || '0' }}
+        run: cargo test --all-targets
+      - name: Run doc tests
+        run: cargo test --doc
+      - name: Run benchmark smoke check
+        run: cargo run --release --example bench_and_verify -- --backend simd --ticks 15
+
+  msrv:
+    name: MSRV (1.85)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.85.0
+      - run: cargo test --all-targets
+      - run: cargo test --doc
+
+  cuda:
+    name: CUDA (${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "12.9"
+            pkg: "12-9"
+          - version: "13.2"
+            pkg: "13-2"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Install minimal CUDA toolkit (nvcc + cudart)
+        run: |
+          set -euo pipefail
+          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-ubuntu2404.pin
+          sudo mv cuda-ubuntu2404.pin /etc/apt/preferences.d/cuda-repository-pin-600
+          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          rm -f cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cuda-nvcc-${{ matrix.pkg }} \
+            cuda-cudart-dev-${{ matrix.pkg }}
+          echo "/usr/local/cuda-${{ matrix.version }}/bin" >> "$GITHUB_PATH"
+          echo "CUDA_PATH=/usr/local/cuda-${{ matrix.version }}" >> "$GITHUB_ENV"
+      - name: Compile multi-arch CUDA fatbin & verify FFI
+        run: |
+          nvcc --version
+          cargo clippy --all-targets --features cuda -- -D warnings -D clippy::incompatible-msrv
+          cargo test --no-run --features cuda
+          cargo build --release --features cuda --example bench_and_verify

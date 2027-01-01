@@ -1,0 +1,28 @@
+[package]
+name = "nano-h264"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/Mecha-Corp/nano-h264"
+documentation = "https://docs.rs/nano-h264"
+description = "Zero-dependency H.264 Constrained Baseline encoder with SIMD and optional CUDA backends for Jetson Orin Nano and GPUs without NVENC"
+keywords = ["h264", "video", "cuda", "webrtc", "jetson"]
+categories = ["multimedia::video", "multimedia::encoding", "embedded"]
+include = [
+    "Cargo.toml",
+    "LICENSE",
+    "README.md",
+    "build.rs",
+    "src/**/*",
+    "tests/**/*",
+    "examples/**/*",
+]
+
+[features]
+default = []
+cuda = []
+
+[package.metadata.docs.rs]
+features = []
